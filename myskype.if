@@ -1,0 +1,64 @@
+## <summary>Skype softphone.</summary>
+
+#########################################
+## <summary>
+##	Role access for the skype module.
+## </summary>
+## <param name="role">
+##	<summary>
+##	The role associated with the user domain.
+##	</summary>
+## </param>
+## <param name="user_domain">
+##	<summary>
+##	The type of the user domain.
+##	</summary>
+## </param>
+#
+interface(`skype_role',`
+	gen_require(`
+		type skype_t, skype_exec_t, skype_tmp_t, skype_home_t;
+	')
+
+	# Allow the skype_t domain for the user role
+	role $1 types skype_t;
+
+	# Allow domain transition for user domain to skype_t
+	domtrans_pattern($2, skype_exec_t, skype_t)
+
+	# Interact with skype process
+	ps_process_pattern($2, skype_t)
+	allow $2 skype_t:process { ptrace signal_perms };
+
+	# Manage skype file resources
+	manage_dirs_pattern($2, skype_home_t, skype_home_t)
+	manage_files_pattern($2, skype_home_t, skype_home_t)
+	manage_lnk_files_pattern($2, skype_home_t, skype_home_t)
+
+	# Allow user to relabel the resources if needed
+	relabel_dirs_pattern($2, skype_home_t, skype_home_t)
+	relabel_files_pattern($2, skype_home_t, skype_home_t)
+	relabel_lnk_files_pattern($2, skype_home_t, skype_home_t)
+')
+
+#########################################
+## <summary>
+##	Read skype user configuration
+## </summary>
+## <param name="domain">
+##	<summary>
+##	Domain allowed access
+##	</summary>
+## </param>
+#
+interface(`skype_read_home',`
+	gen_require(`
+		type skype_home_t;
+	')
+
+	allow $1 skype_home_t:dir list_dir_perms;
+	allow $1 skype_home_t:file read_file_perms;
+	allow $1 skype_home_t:lnk_file read_lnk_file_perms;
+
+	userdom_search_user_home_dirs($1)
+')

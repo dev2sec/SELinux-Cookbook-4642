@@ -1,0 +1,142 @@
+policy_module(myskype, 0.1)
+
+#########################################
+# Declarations
+#
+
+## <desc>
+##	<p>
+##	Allow skype to use the audio devices
+##	</p>
+## </desc>
+gen_tunable(skype_use_audio, false)
+
+## <desc>
+##	<p>
+##	Allow skype to use the video devices
+##	</p>
+## </desc>
+gen_tunable(skype_use_video, false)
+
+## <desc>
+##	<p>
+##	Allow skype to manage user content
+##	</p>
+## </desc>
+gen_tunable(skype_manage_user_content, false)
+
+type skype_t;
+type skype_exec_t;
+userdom_user_application_domain(skype_t, skype_exec_t)
+
+type skype_home_t;
+userdom_user_home_content(skype_home_t)
+
+type skype_tmpfs_t;
+userdom_user_tmpfs_file(skype_tmpfs_t)
+
+type skype_tmp_t;
+userdom_user_tmp_file(skype_tmp_t)
+
+#########################################
+# Policy
+#
+
+# error while loading shared libraries: cannot restore segment prot after reloc
+allow skype_t skype_exec_t:file execmod;
+# error 'Permission denied' during 'pthread_create'
+allow skype_t skype_t:process execmem;
+# Generic privs from avc denials
+allow skype_t skype_t:process { getsched setsched };
+# IPC within the domain
+allow skype_t self:fifo_file manage_fifo_file_perms;
+
+allow skype_t self:udp_socket create_socket_perms;
+allow skype_t self:tcp_socket { accept listen };
+
+# Allow manage rights on ~/.Skype
+manage_dirs_pattern(skype_t, skype_home_t, skype_home_t)
+manage_files_pattern(skype_t, skype_home_t, skype_home_t)
+userdom_user_home_dir_filetrans(skype_t, skype_home_t, dir, ".Skype")
+
+# Shared memory (also needed for X11)
+manage_files_pattern(skype_t, skype_tmpfs_t, skype_tmpfs_t)
+manage_lnk_files_pattern(skype_t, skype_tmpfs_t, skype_tmpfs_t)
+manage_fifo_files_pattern(skype_t, skype_tmpfs_t, skype_tmpfs_t)
+manage_sock_files_pattern(skype_t, skype_tmpfs_t, skype_tmpfs_t)
+fs_tmpfs_filetrans(skype_t, skype_tmpfs_t, { file lnk_file fifo_file sock_file })
+
+# Temporary (user) files
+manage_files_pattern(skype_t, skype_tmp_t, skype_tmp_t)
+manage_sock_files_pattern(skype_t, skype_tmp_t, skype_tmp_t)
+files_tmp_filetrans(skype_t, skype_tmp_t, { file sock_file })
+
+# Application is an X11 application
+xserver_user_x_domain_template(skype, skype_t, skype_tmpfs_t)
+
+# Network access
+corenet_tcp_bind_generic_node(skype_t)
+corenet_udp_bind_generic_node(skype_t)
+# Connect to central authentication service
+corenet_tcp_connect_http_port(skype_t)
+corenet_tcp_connect_all_unreserved_ports(skype_t)
+# Listen for incoming traffic
+corenet_tcp_bind_all_unreserved_ports(skype_t)
+corenet_udp_bind_all_unreserved_ports(skype_t)
+
+# Trivial
+auth_use_nsswitch(skype_t)
+miscfiles_read_fonts(skype_t)
+miscfiles_read_localization(skype_t)
+miscfiles_read_generic_certs(skype_t)
+
+# Terminal (tty) output
+userdom_use_user_terminals(skype_t)
+
+# Lots of denials, not sure if needed
+fs_getattr_xattr_fs(skype_t)
+fs_getattr_tmpfs(skype_t)
+
+# Network info
+kernel_read_network_state(skype_t)
+
+# Voice and video calls
+tunable_policy(`skype_use_audio',`
+	dev_read_sound(skype_t)
+	dev_write_sound(skype_t)
+')
+
+tunable_policy(`skype_use_video',`
+	dev_read_video_dev(skype_t)
+	dev_write_video_dev(skype_t)
+')
+
+# Manage user content
+tunable_policy(`skype_manage_user_content',`
+	userdom_manage_user_home_content_dirs(skype_t)
+	userdom_manage_user_home_content_files(skype_t)
+',`
+	userdom_dontaudit_manage_user_home_content_dirs(skype_t)
+	userdom_dontaudit_read_user_home_content_files(skype_t)
+')
+
+# D-Bus interaction
+optional_policy(`
+	dbus_system_bus_client(skype_t)
+	dbus_all_session_bus_client(skype_t)
+')
+
+# ALSA support
+optional_policy(`
+	alsa_domain(skype_t, skype_tmpfs_t)
+')
+
+# Pulseaudio support
+optional_policy(`
+	pulseaudio_manage_home(skype_t)
+')
+
+ifdef(`distro_gentoo',`
+	# User configuration
+	xdg_manage_downloads_home(skype_t)
+')
